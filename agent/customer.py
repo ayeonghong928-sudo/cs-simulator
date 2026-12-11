@@ -6,7 +6,7 @@
 """
 from pathlib import Path
 
-from agent.llm import CUSTOMER_MODEL, call_tool
+from agent.llm import call_tool, model_for
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -119,7 +119,7 @@ def build_messages(history):
 def respond(stage, satisfaction, history):
     """직원의 마지막 말에 대한 손님 반응. history의 마지막은 직원 말이어야 한다."""
     data, retries = call_tool(system_prompt(stage, satisfaction), build_messages(history), TOOL,
-                              CUSTOMER_MODEL, validate)
+                              model_for("customer"), validate)
     raw = data["satisfaction_delta"]
     delta = max(-LOSS_CAP, min(GAIN_CAP[stage], raw))
     new_sat = max(0, min(100, satisfaction + delta))

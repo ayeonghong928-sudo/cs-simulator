@@ -43,7 +43,7 @@ def mock_tool_call(system, messages, tool):
     if tool["name"] == "grade_service":
         level = "좋음" if good == 4 else ("보통" if good == 3 else "나쁨")
         sc = lambda b: 5 if b else 2
-        return {"scores": {"공감·사과": sc(apol), "해결책": sc(sol), "말투": sc(polite), "규정 준수": sc(policy)},
+        return {"scores": {"empathy": sc(apol), "solution": sc(sol), "tone": sc(polite), "policy": sc(policy)},
                 "level": level,
                 "strengths": ["(테스트 모드) 손님의 말을 끝까지 듣고 답했어요."] if good >= 3 else ["(테스트 모드) 응답은 했어요."],
                 "improvements": ["(테스트 모드) 사과 → 이유 → 해결책 순서로 말해보세요. 예: \"불편 드려 죄송합니다, 바로 다시 만들어드릴게요.\""]}
