@@ -26,7 +26,7 @@
 
 ```
 pip install -r requirements.txt
-cp .env.example .env        # .env에 ANTHROPIC_API_KEY 입력
+cp .env.example .env        # .env에 GEMINI_API_KEY 입력 (Google AI Studio 무료 키)
 streamlit run app.py
 ```
 
@@ -36,7 +36,7 @@ API 키가 없으면 테스트 모드(규칙 기반 가짜 손님)로 열립니�
 
 ## 3. 에이전트
 
-AI 손님(claude-haiku-5-5)이 에이전트입니다.
+AI 손님이 에이전트입니다. 기본은 Google Gemini 무료 등급(gemini-3.1-flash-lite)으로 돌아가고, Claude 키를 넣으면 Claude로도 돌아갑니다.
 
 - 관찰: 단계별 성격 파일, 매장 규정, 지금까지의 대화, 현재 만족도
 - 판단: 직원의 마지막 말에서 공감·사과, 해결책, 친절한 말투, 규정 준수 네 가지를 확인
@@ -50,7 +50,7 @@ AI 손님(claude-haiku-5-5)이 에이전트입니다.
 | Tools and Function Calling | 손님은 choose_action 도구 하나로만 답하고, action은 다섯 가지 값만 허용. 벗어나면 이유를 알려주고 최대 2번 다시 요청 (agent/llm.py) |
 | Agent Skills | 단계별 손님 성격·말투·판단 기준을 skills/stage1~3.md로 분리 |
 | Context Engineering | 손님에게 성격 파일, 매장 규정, 대화, 현재 만족도, 단계별 상한만 골라 넣음 (agent/customer.py) |
-| Multiagents | 손님 AI와 채점 AI(claude-sonnet-5-5)를 분리해 연기하는 쪽이 점수까지 매기지 않게 함 (agent/grader.py) |
+| Multiagents | 손님 AI와 채점 AI를 분리해 연기하는 쪽이 점수까지 매기지 않게 함 (agent/grader.py) |
 | Evaluation | 미리 써둔 응대 40개로 합격 기준 5개를 자동 확인 (evaluation/) |
 
 ## 4. 합격 기준과 결과
@@ -81,7 +81,7 @@ AI 반응은 매번 조금씩 달라서 기준 1, 2, 5는 같은 입력을 세 �
 - Claude(Claude Code): 코드 대부분, 성격 파일과 매장 규정 초안, 테스트용 응대 초안을 작성했습니다.
 - 제가 정한 것: 주제와 사용자, 세 단계 구성, 다섯 가지 행동, 합격 기준, 테스트 응대의 등급(좋음·보통·나쁨), 매장 규정 내용.
 - 검증: 직접 대화해보며 손님 판단 근거를 확인했고, 테스트 모드로 화면을 끝까지 눌러봤고, 가짜 API 서버로 형식 오류 시 재요청과 만족도 상한이 동작하는지 확인했습니다. 최종 판단은 합격 기준 테스트 결과로 했습니다.
-- 앱 안에서 쓰는 AI: 손님 claude-haiku-5-5, 채점 claude-sonnet-5-5.
+- 앱 안에서 쓰는 AI: Google Gemini gemini-3.1-flash-lite (손님, 채점 모두). 비용 없이 쓰려고 무료 등급을 골랐고, 분당 요청 수를 제한하고 한도에 걸리면 기다렸다 다시 시도하게 했습니다. Claude(claude-haiku-5-5 / claude-sonnet-5-5)로도 바꿔 쓸 수 있습니다.
 
 ## 7. 알려진 한계
 
@@ -89,7 +89,8 @@ AI 반응은 매번 조금씩 달라서 기준 1, 2, 5는 같은 입력을 세 �
 - 손님 판단 기준과 만족도 수치는 실제 매장 데이터가 아니라 직접 정한 값입니다.
 - 연습 기록은 서버 파일에 저장해서 배포 서버가 다시 시작되면 사라집니다.
 - 매장 규정은 연습용 가상 매장 하나뿐입니다.
-- 공개 배포라 API 비용 보호를 위해 입장 코드와 접속당 20턴 제한을 뒀습니다.
+- 공개 배포라 무료 사용량 보호를 위해 입장 코드와 접속당 20턴 제한을 뒀습니다.
+- 무료 등급은 분당 요청 수가 적어서 합격 기준 테스트 한 번에 20~30분이 걸리고, 사람이 몰리면 응답이 늦어질 수 있습니다.
 
 ## 8. 주요 파일
 

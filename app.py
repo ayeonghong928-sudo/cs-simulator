@@ -5,7 +5,7 @@ from pathlib import Path
 import streamlit as st
 
 from agent import customer, grader, records
-from agent.llm import is_mock, _secret, ToolCallError
+from agent.llm import is_mock, _secret, ToolCallError, provider, model_for
 
 st.set_page_config(page_title="Customer Service Simulator", page_icon="☕", layout="wide")
 
@@ -67,6 +67,8 @@ with st.sidebar:
     st.caption("카페 신입을 위한 AI 손님 응대 연습")
     if is_mock():
         st.warning("테스트 모드: API 키가 없어 규칙 기반 가짜 손님이 응답해요.")
+    else:
+        st.caption(f"손님 AI: {model_for('customer')} · 채점 AI: {model_for('grader')}")
     trainee = st.text_input("연습자 이름", value=ss.get("trainee", ""), placeholder="예: 홍아영")
     ss.trainee = trainee.strip()
     unlocked = True
@@ -249,7 +251,7 @@ with tab_eval:
     result = ss.get("eval_result")
     if result is None and path.exists():
         result = json.loads(path.read_text(encoding="utf-8"))
-    if st.button("지금 테스트 실행 (약 3~5분, API 호출 약 280번)", disabled=not unlocked):
+    if st.button("지금 테스트 실행 (API 호출 약 190번 · 무료 등급은 20~30분)", disabled=not unlocked):
         from evaluation import run_eval
         bar = st.progress(0.0, text="준비 중")
 
