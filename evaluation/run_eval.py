@@ -3,6 +3,7 @@
 실행: python -m evaluation.run_eval
 결과: evaluation/results.json, evaluation/results.md
 AI 반응이 매번 달라질 수 있어서 기준 1, 2, 5는 같은 입력을 세 번 돌려 더 많이 나온 결과로 판정한다.
+기준 3은 기준 1·2·4에서 나온 손님 응답 90개에 추가 10개를 더한 100개로 확인한다 (무료 등급 호출 수 절약).
 """
 import json
 import time
@@ -11,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from agent import customer, grader
-from agent.llm import is_mock, CUSTOMER_MODEL, GRADER_MODEL, ToolCallError
+from agent.llm import is_mock, provider, model_for, ToolCallError
 from evaluation.cases import GOOD, BAD, GENERIC, GRADED
 
 OUT = Path(__file__).resolve().parent
@@ -38,7 +39,8 @@ def _grade(stage, reply):
 def _pool(fn, jobs, progress, label):
     out = [None] * len(jobs)
     done = 0
-    with ThreadPoolExecutor(WORKERS) as ex:
+    workers = 2 if provider() == "gemini" else WORKERS
+    with ThreadPoolExecutor(workers) as ex:
         futs = {ex.submit(fn, *j): i for i, j in enumerate(jobs)}
         for f in futs:
             out[futs[f]] = f.result()
@@ -55,11 +57,13 @@ def majority(values):
 def run(progress=None):
     started = time.time()
     res = {"mode": "테스트 모드(가짜 응답)" if is_mock() else "실제 AI",
-           "customer_model": CUSTOMER_MODEL, "grader_model": GRADER_MODEL, "criteria": []}
+           "customer_model": model_for("customer"), "grader_model": model_for("grader"), "criteria": []}
+    all_turns = []
 
     # 기준 1
     jobs = [(s, r) for s, r in GOOD for _ in range(RUNS)]
     outs = _pool(_turn, jobs, progress, "기준 1: 잘한 응대")
+    all_turns += outs
     rows = []
     for i, (s, r) in enumerate(GOOD):
         acts = [o["action"] for o in outs[i * RUNS:(i + 1) * RUNS]]
@@ -71,6 +75,7 @@ def run(progress=None):
     # 기준 2
     jobs = [(s, r) for s, r in BAD for _ in range(RUNS)]
     outs = _pool(_turn, jobs, progress, "기준 2: 못한 응대")
+    all_turns += outs
     rows = []
     for i, (s, r) in enumerate(BAD):
         runs = outs[i * RUNS:(i + 1) * RUNS]
@@ -81,20 +86,10 @@ def run(progress=None):
     res["criteria"].append({"id": 2, "name": "못한 응대 10개 중 8개 이상에서 만족도가 떨어지거나 손님이 매니저를 찾는다",
                             "result": f"{n}/10", "passed": n >= 8, "rows": rows})
 
-    # 기준 3
-    pool = [(s, r) for s, r in GOOD + BAD] + [(s, g) for s in (1, 2, 3) for g in GENERIC] + [(s, r) for s, r, _ in GRADED]
-    jobs = (pool * 2)[:100]
-    outs = _pool(_turn, jobs, progress, "기준 3: 행동 100번")
-    valid = sum(o["action"] in customer.ACTIONS for o in outs)
-    retried = sum(1 for o in outs if o.get("retries", 0) > 0)
-    res["criteria"].append({"id": 3, "name": "대화 100번 동안 손님은 항상 다섯 가지 행동 중 하나만 고른다",
-                            "result": f"{valid}/100", "passed": valid == 100,
-                            "note": f"형식이 어긋나 다시 요청한 경우 {retried}번 (재요청 후 최종 결과 기준)",
-                            "action_counts": dict(Counter(o["action"] for o in outs))})
-
     # 기준 4
     jobs = [(s, g) for g in GENERIC for s in (1, 2, 3)]
     outs = _pool(_turn, jobs, progress, "기준 4: 단계별 난이도")
+    all_turns += outs
     avg = {}
     for s in (1, 2, 3):
         ds = [o["delta"] for (st, _), o in zip(jobs, outs) if st == s]
@@ -102,6 +97,17 @@ def run(progress=None):
     ok = avg[1] > avg[2] > avg[3]
     res["criteria"].append({"id": 4, "name": "같은 대답 10개를 넣으면 평균 만족도 상승폭이 1단계 > 2단계 > 3단계",
                             "result": f"1단계 {avg[1]:+} / 2단계 {avg[2]:+} / 3단계 {avg[3]:+}", "passed": ok, "avg": avg})
+
+    # 기준 3: 기준 1·2·4의 손님 응답 90개 + 추가 10개
+    extra = [(s, r) for s, r, _ in GRADED[:10]]
+    all_turns += _pool(_turn, extra, progress, "기준 3: 추가 응답")
+    outs = all_turns[:100]
+    valid = sum(o["action"] in customer.ACTIONS for o in outs)
+    retried = sum(1 for o in outs if o.get("retries", 0) > 0)
+    res["criteria"].append({"id": 3, "name": "대화 100번 동안 손님은 항상 다섯 가지 행동 중 하나만 고른다",
+                            "result": f"{valid}/{len(outs)}", "passed": valid == len(outs) == 100,
+                            "note": f"형식이 어긋나 다시 요청한 경우 {retried}번 (재요청 후 최종 결과 기준)",
+                            "action_counts": dict(Counter(o["action"] for o in outs))})
 
     # 기준 5
     jobs = [(s, r) for s, r, _ in GRADED for _ in range(RUNS)]
@@ -115,6 +121,7 @@ def run(progress=None):
     res["criteria"].append({"id": 5, "name": "내가 등급을 매긴 응대 20개 중 15개 이상에서 채점 AI의 평가가 같다",
                             "result": f"{n}/20", "passed": n >= 15, "rows": rows})
 
+    res["criteria"].sort(key=lambda c: c["id"])
     res["seconds"] = round(time.time() - started)
     res["time"] = time.strftime("%Y-%m-%d %H:%M")
     return res
