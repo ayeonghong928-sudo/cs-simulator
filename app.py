@@ -260,6 +260,11 @@ with tab_eval:
         bar.empty()
     if result:
         st.caption(f"마지막 실행: {result['time']} · {result['mode']} · {result['seconds']}초")
+        from evaluation import run_eval as _re
+        d1, d2 = st.columns(2)
+        d1.download_button("결과 내려받기 (results.md)", _re.to_markdown(result), file_name="results.md", use_container_width=True)
+        d2.download_button("결과 내려받기 (results.json)", json.dumps(result, ensure_ascii=False, indent=1),
+                           file_name="results.json", use_container_width=True)
         for c in result["criteria"]:
             with st.container(border=True):
                 a, b = st.columns([5, 1])
