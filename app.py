@@ -41,6 +41,50 @@ h1, h2, h3, p, li, label, .stMarkdown { color: var(--ink); }
 """, unsafe_allow_html=True)
 
 
+def skill_section(stage, title):
+    text = customer.load_skill(stage)
+    if f"## {title}" not in text:
+        return ""
+    part = text.split(f"## {title}", 1)[1].split("##", 1)[0]
+    return " ".join(l.strip("- ").strip() for l in part.strip().splitlines() if l.strip())
+
+
+AVATAR = {1: "🧑‍💼", 2: "🙎", 3: "🧔"}
+WHO = {1: "출근길 20대 직장인", 2: "점심시간 30대 손님", 3: "단호한 40대 손님"}
+
+
+def mood(v):
+    return ("😊", "만족") if v >= 70 else (("🙂", "괜찮음") if v >= 50 else (("😐", "애매함") if v >= 35 else ("😠", "불만")))
+
+
+st.markdown("""
+<style>
+.hero { background: linear-gradient(120deg,#6B3E26 0%,#A0552F 55%,#E2704A 100%); border-radius: 20px; padding: 22px 26px; color:#FFF6EC; margin-bottom: 14px; }
+.hero h1 { color:#FFF6EC !important; font-size: 28px; margin: 0 0 4px; }
+.hero p { color:#FBE3CF !important; margin: 0; font-size: 15px; }
+.hero .stats { display:flex; gap:10px; margin-top:14px; flex-wrap:wrap; }
+.hero .stat { background: rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.25); border-radius: 12px; padding: 8px 14px; font-size: 13px; color:#FFF6EC; }
+.hero .stat b { font-size: 18px; display:block; }
+.steps { display:flex; gap:10px; margin-bottom: 14px; }
+.step { flex:1; background: var(--card); border:1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.step.now { border:2px solid var(--accent); box-shadow: 0 6px 18px rgba(226,112,74,.15); }
+.step.done { background:#EAF6F3; border-color:#BFE3DC; }
+.step .n { font-size:12px; font-weight:800; color: var(--sub); }
+.step .t { font-size:16px; font-weight:800; margin-top:2px; }
+.step .s { font-size:12px; color: var(--sub); margin-top:2px; }
+.persona { display:flex; gap:14px; align-items:center; background: var(--card); border:1px solid var(--line); border-radius:16px; padding: 14px 16px; margin-bottom: 10px; }
+.persona .av { font-size: 40px; width:60px; height:60px; border-radius: 16px; background:#F6E6D5; display:flex; align-items:center; justify-content:center; }
+.persona .nm { font-weight:800; font-size:16px; }
+.persona .ds { font-size:13px; color: var(--sub); margin-top:2px; }
+.persona .md { margin-left:auto; text-align:center; font-size:12px; color: var(--sub); }
+.persona .md span { font-size: 30px; display:block; }
+.tips { display:flex; gap:8px; margin-top:10px; }
+.tip { flex:1; background:#FFF7EE; border:1px dashed #E8C9AA; border-radius:12px; padding:10px 12px; font-size:13px; }
+.tip b { display:block; color:#A0552F; font-size:12px; margin-bottom:2px; }
+</style>
+""", unsafe_allow_html=True)
+
+
 # ---------- 상태 ----------
 def new_stage(stage):
     ss = st.session_state
@@ -89,6 +133,14 @@ with st.sidebar:
     left = MAX_SESSION_TURNS - ss.turns_used
     st.caption(f"이번 접속에서 남은 대화: {left}/{MAX_SESSION_TURNS}턴")
 
+_recs = records.load()
+st.markdown(f"""<div class="hero"><h1>☕ Customer Service Simulator</h1>
+<p>첫 근무 전에, 실수해도 괜찮은 손님과 먼저 연습해요. AI 손님이 내 말을 보고 스스로 판단해 반응하고, 끝나면 매니저 AI가 피드백을 줘요.</p>
+<div class="stats"><div class="stat"><b>{len(ss.cleared)} / 3</b>통과한 단계</div>
+<div class="stat"><b>{MAX_SESSION_TURNS - ss.turns_used}</b>남은 대화 턴</div>
+<div class="stat"><b>{len(_recs)}</b>누적 연습 기록</div>
+<div class="stat"><b>5가지</b>손님이 고르는 행동</div></div></div>""", unsafe_allow_html=True)
+
 tab_practice, tab_report, tab_eval = st.tabs(["🎧 응대 연습", "📋 관리자 리포트", "✅ 합격 기준 테스트"])
 
 
@@ -133,11 +185,15 @@ def handle_reply(text):
 
 
 with tab_practice:
+    steps_html = ""
+    for _s in (1, 2, 3):
+        cls = "now" if _s == ss.stage else ("done" if _s in ss.cleared else "")
+        badge = "진행 중" if _s == ss.stage else ("통과 ✅" if _s in ss.cleared else "대기")
+        steps_html += (f'<div class="step {cls}"><div class="n">{_s}단계 · {badge}</div>'
+                       f'<div class="t">{customer.STAGE_TITLES[_s]}</div><div class="s">{WHO[_s]}</div></div>')
+    st.markdown(f'<div class="steps">{steps_html}</div>', unsafe_allow_html=True)
     col_chat, col_side = st.columns([3, 2], gap="large")
     with col_side:
-        st.markdown(f"""<div class="card"><div class="kicker">{ss.stage}단계</div>
-<div style="font-size:22px;font-weight:800">{customer.STAGE_TITLES[ss.stage]}</div>
-<div class="small">만족도 70점 이상이면 통과 · 0점이면 손님이 나가요</div></div>""", unsafe_allow_html=True)
         c = sat_color(ss.sat)
         st.markdown(f"""<div class="card"><div class="kicker">손님 만족도</div>
 <div class="big" style="color:{c}">{ss.sat}<span style="font-size:18px;color:#8A6A52"> / 100</span></div>
@@ -168,7 +224,12 @@ with tab_practice:
             st.markdown(customer.load_policy())
 
     with col_chat:
-        chat = st.container(height=480)
+        em, ml = mood(ss.sat)
+        want = skill_section(ss.stage, "원하는 것")
+        st.markdown(f"""<div class="persona"><div class="av">{AVATAR[ss.stage]}</div>
+<div><div class="nm">오늘의 손님 · {WHO[ss.stage]}</div><div class="ds">원하는 것: {want}</div></div>
+<div class="md"><span>{em}</span>{ml}</div></div>""", unsafe_allow_html=True)
+        chat = st.container(height=380)
         with chat:
             for h in ss.history:
                 if h["role"] == "customer":
@@ -188,6 +249,9 @@ with tab_practice:
         if reply:
             handle_reply(reply.strip())
             st.rerun()
+        st.markdown('<div class="tips"><div class="tip"><b>① 공감·사과</b>"불편 드려 죄송합니다"</div>'
+                    '<div class="tip"><b>② 이유 설명</b>"규정상 ~라서요"</div>'
+                    '<div class="tip"><b>③ 해결책</b>"대신 ~해드릴게요"</div></div>', unsafe_allow_html=True)
 
     if ss.status:
         fb = ss.feedback or {}
