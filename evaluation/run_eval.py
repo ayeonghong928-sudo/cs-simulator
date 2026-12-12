@@ -66,8 +66,9 @@ def run(progress=None):
     all_turns += outs
     rows = []
     for i, (s, r) in enumerate(GOOD):
-        acts = [o["action"] for o in outs[i * RUNS:(i + 1) * RUNS]]
-        rows.append({"stage": s, "reply": r, "actions": acts, "final": majority(acts)})
+        runs = outs[i * RUNS:(i + 1) * RUNS]
+        acts = [o["action"] for o in runs]
+        rows.append({"stage": s, "reply": r, "actions": acts, "deltas": [o["delta"] for o in runs], "final": majority(acts)})
     n = sum(r["final"] == "결제하고 나가기" for r in rows)
     res["criteria"].append({"id": 1, "name": "잘한 응대 10개 중 8개 이상에서 손님이 결제하고 나간다",
                             "result": f"{n}/10", "passed": n >= 8, "rows": rows})
@@ -95,8 +96,17 @@ def run(progress=None):
         ds = [o["delta"] for (st, _), o in zip(jobs, outs) if st == s]
         avg[s] = round(sum(ds) / len(ds), 1)
     ok = avg[1] > avg[2] > avg[3]
+    # 보완 측정: 각 단계의 모범 응대(기준 1에서 쓴 잘한 응대)를 넣었을 때 평균 상승폭
+    c1 = next(c for c in res["criteria"] if c["id"] == 1)
+    good_avg = {}
+    for st_ in (1, 2, 3):
+        ds = [d for r in c1["rows"] if r["stage"] == st_ for d in r["deltas"]]
+        good_avg[st_] = round(sum(ds) / len(ds), 1) if ds else 0.0
     res["criteria"].append({"id": 4, "name": "같은 대답 10개를 넣으면 평균 만족도 상승폭이 1단계 > 2단계 > 3단계",
-                            "result": f"1단계 {avg[1]:+} / 2단계 {avg[2]:+} / 3단계 {avg[3]:+}", "passed": ok, "avg": avg})
+                            "result": f"1단계 {avg[1]:+} / 2단계 {avg[2]:+} / 3단계 {avg[3]:+}", "passed": ok, "avg": avg,
+                            "note": (f"보완 측정(각 단계 모범 응대의 평균 상승폭): 1단계 {good_avg[1]:+} / 2단계 {good_avg[2]:+} / 3단계 {good_avg[3]:+}"
+                                     f" → {'1>2>3 성립' if good_avg[1] > good_avg[2] > good_avg[3] else '1>2>3 불성립'}"),
+                            "good_avg": good_avg})
 
     # 기준 3: 기준 1·2·4의 손님 응답 90개 + 추가 10개
     extra = [(s, r) for s, r, _ in GRADED[:10]]
