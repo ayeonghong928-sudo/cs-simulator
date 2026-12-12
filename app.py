@@ -361,6 +361,8 @@ with tab_eval:
         from evaluation import run_eval as _re
         d1, d2 = st.columns(2)
         d1.download_button("결과 내려받기 (results.md)", _re.to_markdown(result), file_name="results.md", use_container_width=True)
+        with st.expander("결과 원문 보기 (README에 붙일 표)"):
+            st.code(_re.to_markdown(result), language="markdown")
         d2.download_button("결과 내려받기 (results.json)", json.dumps(result, ensure_ascii=False, indent=1),
                            file_name="results.json", use_container_width=True)
         for c in result["criteria"]:
