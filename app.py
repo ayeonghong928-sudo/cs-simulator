@@ -144,6 +144,35 @@ st.markdown(f"""<div class="hero"><h1>☕ Customer Service Simulator</h1>
 tab_practice, tab_report, tab_eval = st.tabs(["🎧 응대 연습", "📋 관리자 리포트", "✅ 합격 기준 테스트"])
 
 
+# ---------- 합격 기준 테스트: 서버 백그라운드 실행 ----------
+import threading
+
+
+@st.cache_resource
+def eval_job():
+    return {"running": False, "label": "", "done": 0, "total": 0, "error": None}
+
+
+def start_eval_job():
+    job = eval_job()
+    if job["running"]:
+        return
+    job.update(running=True, label="준비 중", done=0, total=0, error=None)
+
+    def work():
+        from evaluation import run_eval
+        try:
+            def prog(label, d, t):
+                job.update(label=label, done=d, total=t)
+            run_eval.save(run_eval.run(prog))
+        except Exception as e:
+            job["error"] = str(e)
+        finally:
+            job["running"] = False
+
+    threading.Thread(target=work, daemon=True).start()
+
+
 # ---------- 연습 ----------
 def sat_color(v):
     return "#2A9D8F" if v >= 70 else ("#D9A441" if v >= 35 else "#E2704A")
@@ -312,18 +341,21 @@ with tab_eval:
     st.markdown("### ✅ 합격 기준 자동 테스트")
     st.caption("프로포절의 합격 기준 5개를 미리 써둔 응대로 자동 확인해요. 기준 1·2·5는 세 번씩 돌려 다수결로 판정합니다.")
     path = Path(__file__).parent / "evaluation" / "results.json"
-    result = ss.get("eval_result")
-    if result is None and path.exists():
+    job = eval_job()
+    result = None
+    if path.exists():
         result = json.loads(path.read_text(encoding="utf-8"))
-    if st.button("지금 테스트 실행 (API 호출 약 190번 · 무료 등급은 20~30분)", disabled=not unlocked):
-        from evaluation import run_eval
-        bar = st.progress(0.0, text="준비 중")
-
-        def prog(label, d, t):
-            bar.progress(d / t, text=f"{label} {d}/{t}")
-        result = run_eval.run(prog)
-        ss.eval_result = result
-        bar.empty()
+    if job["running"]:
+        frac = job["done"] / job["total"] if job["total"] else 0.0
+        st.progress(frac, text=f"서버에서 실행 중 · {job['label']} {job['done']}/{job['total']}")
+        st.caption("창을 닫거나 연결이 끊겨도 서버에서 계속 돌아가요. 잠시 뒤 새로고침 버튼을 눌러 확인하세요.")
+        st.button("🔄 진행 상황 새로고침")
+    else:
+        if job.get("error"):
+            st.error(f"지난 실행이 오류로 멈췄어요: {job['error']}")
+        if st.button("지금 테스트 실행 (API 호출 약 190번 · 무료 등급은 15~25분)", disabled=not unlocked):
+            start_eval_job()
+            st.rerun()
     if result:
         st.caption(f"마지막 실행: {result['time']} · {result['mode']} · {result['seconds']}초")
         from evaluation import run_eval as _re
